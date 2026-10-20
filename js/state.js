@@ -4,7 +4,6 @@ import {Planner} from "./planner.js";
 import {Store} from "./store.js";
 import {els} from "./ui/dom.js";
 import {syncFilterClear, syncSortUI} from "./ui/filters.js";
-import {setResultMode} from "./ui/graph.js";
 import {USERNAME_RE, fmt, hideBanner, plural, showBanner, timeAgo, toast} from "./util.js";
 
 export const State = (function(){
@@ -107,8 +106,6 @@ export const State = (function(){
   async function checkCachedComplete(login){
     const fe=await Store.getEdges(login,"followers");
     const ge=await Store.getEdges(login,"following");
-    const followersOk=!fe||S.profile.followers===0||(!fe.partial&&fe.total===S.profile.followers);
-    const followingOk=!ge||S.profile.following===0||(!ge.partial&&ge.total===S.profile.following);
     const haveBoth=fe&&ge&&!fe.partial&&!ge.partial&&fe.total===S.profile.followers&&ge.total===S.profile.following;
     const updatedAt=haveBoth?Math.min(fe.updatedAt||0,ge.updatedAt||0):0;
     return {complete:!!haveBoth,fe,ge,updatedAt};
@@ -199,6 +196,7 @@ export const State = (function(){
         S.scanning=false;
         emit("busy",false);
         showBanner(err.message||"Something went wrong talking to GitHub.");
+        if(!S.profile)emit("failed");
       }
     }
   }
@@ -344,22 +342,29 @@ export const State = (function(){
     S.scanProgress={phase:"starting",startedAt:Date.now(),spent:0,budgetAtStart:Net.budget.core.remaining};
     emit("scanProgress");
     try{
-      for(const part of S.resume){
-        const existing=await Store.getEdges(S.login,part.kind);
-        const total=part.kind==="followers"?S.profile.followers:S.profile.following;
-        const result=await Engine.fetchList(S.login,part.kind,total,{
+      for(const kind of ["followers","following"]){
+        const total=kind==="followers"?S.profile.followers:S.profile.following;
+        if(!total)continue;
+        const existing=await Store.getEdges(S.login,kind);
+        if(existing&&!existing.partial&&existing.total===total)continue;
+        const result=await Engine.fetchList(S.login,kind,total,{
           signal:ctrl.signal,
-          resume:existing?{pagesFetched:existing.pagesFetched,items:existing.users,cursor:existing.cursor}:null,
-          onPage:p=>{S.scanProgress=Object.assign({},S.scanProgress,{phase:part.kind},p,{spent:S.scanProgress.budgetAtStart-Net.budget.core.remaining});emit("scanProgress")}
+          resume:existing&&existing.partial?{pagesFetched:existing.pagesFetched,items:existing.users,cursor:existing.cursor}:null,
+          onPage:p=>{S.scanProgress=Object.assign({},S.scanProgress,{phase:kind},p,{spent:S.scanProgress.budgetAtStart-Net.budget.core.remaining});emit("scanProgress")}
         });
-        S[part.kind]=result.items;
-        S.tabState[part.kind]={status:"complete"};
+        if(S.gen!==gen)return;
+        S[kind]=result.items;
+        S.tabState[kind]={status:"complete"};
       }
       S.resume=null;
-      S.scanning=false;emit("busy",false);
-      emit("results");
-      toast("Resumed scan completed","ok");
+      S.scanning=false;
+      S.cachedAt=null;
+      const F=S.profile.followers||0,G=S.profile.following||0;
+      S.plan=Planner.choose({followers:F,following:G,budgetRemaining:Net.budget.core.remaining,cachedComplete:true});
+      await runPlan("cached",gen,ctrl.signal);
+      if(S.gen===gen)toast("Resumed scan completed","ok");
     }catch(err){
+      if(S.gen!==gen)return;
       S.scanning=false;emit("busy",false);
       if(err.name==="AbortError")return;
       if(err instanceof Net.BudgetExhausted)toast("Out of budget. Progress saved.","warn",5000);

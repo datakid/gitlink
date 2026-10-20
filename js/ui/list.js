@@ -120,7 +120,6 @@ function paintVisible(){
     }
   }
   const tabState=S.tabState[S.view];
-  const canLoadMore=tabState&&tabState.status==="browsing"&&!tabState.loading;
   const lm=ensureLoadMoreRow();
   const showMore=tabState&&tabState.status==="browsing";
   const lmBtn=lm.querySelector("button");

@@ -4,14 +4,12 @@ import {LANG_COLORS, esc, fmt, muteLang, safeUrl} from "../util.js";
 import {fmtDay} from "../repo.js";
 
 const RESERVE=8;
-let loadedFor=null;
 
 function body(){return document.getElementById("starsBody")}
 
 function prompt(){
   const el=body();
   if(!el)return;
-  loadedFor=null;
   el.innerHTML=`<div class="cell-empty">What this account has starred and watches. <button type="button" class="src-act" data-stars-load>Load (2 requests)</button></div>`;
 }
 
@@ -51,7 +49,6 @@ async function load(){
       Net.request(`/users/${u}/subscriptions?per_page=100`,{fresh:true})
     ]);
     if(State.S.login!==login)return;
-    loadedFor=login;
     render((Array.isArray(st.body)?st.body:[]).filter(x=>x&&x.repo),Array.isArray(sub.body)?sub.body:[]);
   }catch(e){
     if(State.S.login===login)el.innerHTML=`<div class="cell-empty">${esc(e.message||"Couldn't load")}</div>`;

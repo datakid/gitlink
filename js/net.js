@@ -110,7 +110,15 @@ export const Net = (function(){
         const headers={"Accept":accept};
         const tok=getToken();
         if(tok)headers.Authorization="Bearer "+tok;
-        const res=await rawFetch(API+path,{signal,headers,method,cache:fresh?"no-cache":"default"});
+        let res;
+        try{
+          res=await rawFetch(API+path,{signal,headers,method,cache:fresh?"no-cache":"default"});
+        }catch(err){
+          if(err&&err.name==="AbortError")throw err;
+          const e=new Error("Couldn't reach GitHub — check your connection and try again.");
+          e.network=true;
+          throw e;
+        }
         readRate(res,bucket);
         if(res.ok){
           const body=await res.json();

@@ -177,8 +177,6 @@ export function renderProfile(p){
   renderStats();
 }
 
-function certLabel(c){return c==="exact"?"exact":"count only"}
-
 export function renderStats(){
   const S=State.S,p=S.profile;
   if(!p)return;

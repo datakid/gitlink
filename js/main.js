@@ -1,4 +1,5 @@
 import {openRepo} from "./ui/repomode.js";
+import {setMode} from "./ui/rail.js";
 import {initStars} from "./ui/stars.js";
 import {initSuperfans} from "./ui/superfans.js";
 import {Net} from "./net.js";
@@ -17,6 +18,7 @@ function dispatch(kind,payload){
   switch(kind){
     case "busy": setBusy(State.S.scanning);break;
     case "skeleton": showSkeletons();break;
+    case "failed": setMode("landing");break;
     case "profile": renderProfile(State.S.profile);syncInputs();break;
     case "recents": renderRecents();break;
     case "plan": renderPlanCard();updateReadout();break;

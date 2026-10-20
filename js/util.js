@@ -4,7 +4,6 @@ export const API = "https://api.github.com";
 
 export const USERNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
 
-const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export const $ = id => document.getElementById(id);
 
