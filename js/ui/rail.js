@@ -20,7 +20,7 @@ export const theme={modes:["system","light","dark"],cur:"system",
     const sys=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";
     const eff=this.cur==="system"?sys:this.cur;
     document.documentElement.setAttribute("data-theme",eff);
-    els.metaTheme.content=eff==="dark"?"#0B0B0D":"#F6F6F4";
+    els.metaTheme.content=eff==="dark"?"#0c1834":"#c3e2ff";
     const icons={system:"monitor",light:"sun",dark:"moon"};
     els.themeBtn.innerHTML=icon(icons[this.cur]);
     els.themeBtn.setAttribute("aria-label",`Theme: ${this.cur}`);
@@ -117,7 +117,7 @@ export function syncInputs(){
 }
 
 export function focusSearch(){
-  (document.body.dataset.mode==="workspace"?els.input:els.heroInput).focus();
+  (document.body.dataset.mode==="landing"?els.heroInput:els.input).focus();
 }
 
 export function showSkeletons(){

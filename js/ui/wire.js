@@ -22,8 +22,9 @@ export function wireTabs(){
   });
 }
 
+import {discover} from "./discover.js";
 import {parseRepoInput} from "../repo.js";
-import {openRepo} from "./repomode.js";
+import {openRepo,leaveRepo} from "./repomode.js";
 
 export function wireSearch(){
   function submit(value){
@@ -31,6 +32,8 @@ export function wireSearch(){
     if(repo)openRepo(repo);
     else State.analyze(value);
   }
+  discover(els.input,submit);
+  discover(els.heroInput,submit);
   els.form.addEventListener("submit",e=>{e.preventDefault();submit(els.input.value)});
   els.heroForm.addEventListener("submit",e=>{e.preventDefault();submit(els.heroInput.value)});
   els.recents.addEventListener("click",e=>{
@@ -41,6 +44,7 @@ export function wireSearch(){
     btn.addEventListener("click",()=>submit(btn.dataset.user));
   });
   els.brandHome.addEventListener("click",()=>{
+    leaveRepo();
     history.replaceState(null,"",location.pathname+location.search);
     document.title="gitlink — GitHub Social Graph";
     hideBanner();
@@ -116,7 +120,7 @@ export function wireKeyboard(){
     if(isTypingTarget(e.target))return;
     if(e.key==="/"){
       e.preventDefault();
-      (document.body.dataset.mode==="workspace"?els.filter:els.heroInput).focus();
+      (document.body.dataset.mode==="workspace"?els.filter:document.body.dataset.mode==="repo"?els.input:els.heroInput).focus();
       return;
     }
     if(!State.S.profile||document.body.dataset.mode!=="workspace")return;

@@ -2,6 +2,14 @@
 
 Maps a GitHub account's follow graph in the browser: mutuals, followers, following, accounts that don't follow back, and fans. Static and client-only. Nothing leaves the page except requests to the GitHub API.
 
+## Current project
+
+Based on https://github.com/datakid/gitlink. Entry: `index.html`, `#u=login`, `#r=owner/repo`. No public deployment configured here. `css/next.css` styles both themes; `js/scene.js` draws the responsive landscape only on resize or theme changes. The original SVG sprite and browser storage keys are retained. IndexedDB stores cached scans and snapshots; localStorage retains browser preferences, recents and optional token. GitHub serves dynamic avatars and API results.
+
+`js/ui/discover.js` searches public repository names after a 480 ms pause in either search field. Arrow keys and Enter select a match; plain submission still looks up an account or exact repository. The last 32 queries are cached in memory for two minutes. Suggestions are optional and depend on GitHub search quota. Bulk repository loading reserves core requests and skips duplicate accounts.
+
+Before release, run `npm test` and verify account scans, repository navigation, suggestion selection, rate-limit behavior and both themes on desktop and mobile.
+
 ## Run it
 
 Browsers block ES modules on `file://`, so serve the folder over HTTP:

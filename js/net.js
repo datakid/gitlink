@@ -121,7 +121,7 @@ export const Net = (function(){
         }
         readRate(res,bucket);
         if(res.ok){
-          const body=await res.json();
+          const body=res.status===204?[]:await res.json();
           return{status:res.status,body,hasNext:/rel="next"/.test(res.headers.get("link")||"")};
         }
         if(res.status===404){const e=new Error("That GitHub account doesn't exist or isn't public.");e.status=404;throw e}

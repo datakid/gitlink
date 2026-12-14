@@ -1,4 +1,4 @@
-import {openRepo} from "./ui/repomode.js";
+import {openRepo,leaveRepo} from "./ui/repomode.js";
 import {setMode} from "./ui/rail.js";
 import {initStars} from "./ui/stars.js";
 import {initSuperfans} from "./ui/superfans.js";
@@ -17,7 +17,7 @@ import {$} from "./util.js";
 function dispatch(kind,payload){
   switch(kind){
     case "busy": setBusy(State.S.scanning);break;
-    case "skeleton": showSkeletons();break;
+    case "skeleton": leaveRepo();showSkeletons();break;
     case "failed": setMode("landing");break;
     case "profile": renderProfile(State.S.profile);syncInputs();break;
     case "recents": renderRecents();break;
@@ -69,14 +69,20 @@ function boot(){
   Net.onBudgetChange(()=>{renderMeter();if(State.S.plan&&!State.S.scanning)renderPlanCard();if(State.S.scanning)renderProgress()});
   new ResizeObserver(()=>{if(State.S.profile)renderTabs()}).observe($("tabs"));
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(State.S.profile)renderTabs()});
+  function repoFromHash(){
+    const m=location.hash.match(/^#r=([a-z\d-]{1,39})\/([a-z\d_.-]{1,100})(?:&|$)/i);
+    if(!m||/^\.{1,2}$/.test(m[2]))return false;
+    openRepo({owner:m[1],name:m[2]});
+    return true;
+  }
   window.addEventListener("hashchange",()=>{
+    if(repoFromHash())return;
     const u=State.hashUser();
-    if(u&&(!State.S.login||u.toLowerCase()!==State.S.login.toLowerCase()))State.analyze(u);
+    if(u&&(document.body.dataset.mode!=="workspace"||!State.S.login||u.toLowerCase()!==State.S.login.toLowerCase()))State.analyze(u);
   });
   State.on((kind,payload)=>dispatch(kind,payload));
   State.init();
-  const rm=location.hash.match(/^#r=([^/&]+)\/([^&]+)/);
-  if(rm)openRepo({owner:decodeURIComponent(rm[1]),name:decodeURIComponent(rm[2])});
+  repoFromHash();
 }
 
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);

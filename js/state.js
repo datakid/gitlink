@@ -49,7 +49,7 @@ export const State = (function(){
   }
   function hashUser(){
     const m=location.hash.match(/^#u=([^&]+)/);
-    return m?decodeURIComponent(m[1]):null;
+    try{return m?decodeURIComponent(m[1]):null}catch{return null}
   }
 
   function resetResults(){

@@ -2,7 +2,7 @@ import {Net} from "../net.js";
 import {State} from "../state.js";
 import {els} from "./dom.js";
 import {setMode} from "./rail.js";
-import {avatarUrl,esc,fmt,safeUrl,toast} from "../util.js";
+import {avatarUrl,esc,fmt,safeUrl,toast,hideBanner,icon} from "../util.js";
 import {fetchRepoInfo,fetchRepoPage,fmtDay} from "../repo.js";
 
 const TABS=[["stargazers","Stargazers"],["watchers","Watchers"],["forks","Forks"],["contributors","Contributors"]];
@@ -12,7 +12,7 @@ let R=null;
 let ctl=null;
 let wired=false;
 
-function newList(){return{items:[],page:0,done:false,loading:false}}
+function newList(){return{items:[],seen:new Set(),page:0,done:false,loading:false}}
 
 function totalFor(kind){
   if(!R.info)return null;
@@ -51,11 +51,21 @@ function visibleItems(){
   });
 }
 
+export function leaveRepo(){
+  ctl?.abort();
+  ctl=null;
+  R=null;
+  els.repoView.replaceChildren();
+}
+
 export async function openRepo({owner,name}){
-  if(ctl)ctl.abort();
+  hideBanner();
+  leaveRepo();
   ctl=new AbortController();
   const mine=R={owner,name,info:null,tab:"stargazers",filter:"",circle:"all",error:null,lists:{stargazers:newList(),watchers:newList(),forks:newList(),contributors:newList()}};
   setMode("repo");
+  els.input.value=`${owner}/${name}`;
+  window.scrollTo({top:0,behavior:'instant'});
   history.replaceState(null,"",location.pathname+location.search+"#r="+encodeURIComponent(owner)+"/"+encodeURIComponent(name));
   document.title=`${owner}/${name} \u2014 gitlink`;
   wire();
@@ -84,11 +94,14 @@ async function load(kind,{all=false}){
       const res=await fetchRepoPage(mine.owner,mine.name,kind,L.page+1,ctl.signal);
       if(R!==mine)return;
       L.page+=1;
-      const seen=new Set(L.items.map(u=>u.id));
-      L.items=L.items.concat(res.items.filter(u=>!seen.has(u.id)));
+      for(const user of res.items){
+        if(L.seen.has(user.id))continue;
+        L.seen.add(user.id);
+        L.items.push(user);
+      }
       if(!res.hasNext||!res.items.length)L.done=true;
-      renderBody();
-    }while(all&&!L.done);
+      if(all&&L.page%5===0&&mine.tab===kind)renderBody();
+    }while(all&&!L.done&&Net.budget.core.remaining>RESERVE);
   }catch(e){
     if(e.name!=="AbortError"&&R===mine)toast(e.message,"warn");
   }finally{
@@ -107,7 +120,7 @@ function renderFrame(){
   const head=i?`<div class="rv-head"><img class="rv-av" src="${esc(avatarUrl({avatar_url:i.avatar},112))}" alt="" width="56" height="56">
     <div><h2 class="rv-title"><a href="${esc(safeUrl(i.url))}" target="_blank" rel="noopener noreferrer"><span>${esc(i.owner)}/</span>${esc(i.name)}</a></h2>
     ${i.desc?`<p class="rv-desc">${esc(i.desc)}</p>`:""}
-    <div class="rv-stats"><span><b>${fmt(i.stars)}</b>stars</span><span title="People watching the repo (subscribers). GitHub's watchers_count field is actually stars."><b>${fmt(i.watchers)}</b>watchers</span><span><b>${fmt(i.forks)}</b>forks</span><span><b>${fmt(i.issues)}</b>open issues</span>${i.lang?`<span>${esc(i.lang)}</span>`:""}${i.archived?"<span>archived</span>":""}</div></div></div>`
+    <div class="rv-stats"><span>${icon('star')}<b>${fmt(i.stars)}</b>stars</span><span title="People watching the repo (subscribers). GitHub's watchers_count field is actually stars.">${icon('eye')}<b>${fmt(i.watchers)}</b>watchers</span><span>${icon('fork')}<b>${fmt(i.forks)}</b>forks</span><span>${icon('alert')}<b>${fmt(i.issues)}</b>open issues</span>${i.lang?`<span>${esc(i.lang)}</span>`:""}${i.archived?"<span>archived</span>":""}</div></div></div>`
     :`<div class="rv-head"><div><h2 class="rv-title"><span>${esc(R.owner)}/</span>${esc(R.name)}</h2><p class="rv-desc">Loading\u2026</p></div></div>`;
   els.repoView.innerHTML=`${head}
     <div class="rv-tabs" role="tablist" id="rvTabs"></div>
@@ -177,6 +190,9 @@ function renderBody(){
 
 function renderChart(kind,L){
   const box=$("rvChart");
+  const key=`${kind}-${L.page}-${L.done}`;
+  if(box.dataset.series===key)return;
+  box.dataset.series=key;
   const pts=kind==="stargazers"?L.items.filter(u=>u.t).slice().sort((x,y)=>new Date(x.t)-new Date(y.t)):[];
   if(pts.length<2){box.innerHTML="";return}
   const t0=new Date(pts[0].t).getTime(),t1=new Date(pts[pts.length-1].t).getTime();
@@ -186,7 +202,7 @@ function renderChart(kind,L){
   for(let i=0;i<pts.length;i+=step)coords.push([i,pts[i]]);
   if(coords[coords.length-1][0]!==pts.length-1)coords.push([pts.length-1,pts[pts.length-1]]);
   const d=coords.map(([i,u],k)=>`${k?"L":"M"}${((new Date(u.t).getTime()-t0)/span*600).toFixed(1)} ${(76-(i+1)/pts.length*72).toFixed(1)}`).join("");
-  box.innerHTML=`<svg viewBox="0 0 600 80" preserveAspectRatio="none" role="img" aria-label="Cumulative stars over time"><path d="${d}"/></svg><div class="rv-cap"><span>${esc(fmtDay(pts[0].t))}</span><span>${fmt(pts.length)} stars${L.done?"":" loaded so far"}</span><span>${esc(fmtDay(pts[pts.length-1].t))}</span></div>`;
+  box.innerHTML=`<svg viewBox="0 0 600 80" preserveAspectRatio="none" role="img" aria-label="Cumulative stars over time"><defs><linearGradient id="skyfill" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".23"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".02"/></linearGradient></defs><path d="${d} L600 80 H0 Z" style="fill:url(#skyfill);stroke:none"/><path d="${d}"/></svg><div class="rv-cap"><span>${esc(fmtDay(pts[0].t))}</span><span>${fmt(pts.length)} stars${L.done?"":" loaded so far"}</span><span>${esc(fmtDay(pts[pts.length-1].t))}</span></div>`;
 }
 
 function $(id){return document.getElementById(id)}
@@ -206,7 +222,7 @@ function wire(){
     const chip=e.target.closest("[data-rv-circle]");
     if(chip){R.circle=chip.dataset.rvCircle;renderBody();return}
     const more=e.target.closest("[data-rv-more]");
-    if(more&&!more.disabled)load(R.tab,{all:more.dataset.rvMore==="all"});
+    if(R.info&&more&&!more.disabled)load(R.tab,{all:more.dataset.rvMore==="all"});
   });
   els.repoView.addEventListener("input",e=>{
     if(e.target.id==="rvFilter"&&R){R.filter=e.target.value;renderBody()}

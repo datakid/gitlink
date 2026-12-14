@@ -16,6 +16,11 @@ document.documentElement.setAttribute("data-theme",(t==="light"||t==="dark")?t:(
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/next.css">
+<script defer src="js/scene.js"></script>
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/state.js">
+<link rel="modulepreload" href="js/ui/wire.js">
 </head>
 <body data-mode="landing">
 
@@ -94,7 +99,7 @@ document.documentElement.setAttribute("data-theme",(t==="light"||t==="dark")?t:(
 <main class="shell">
 
 <section class="hero" id="hero">
-  <h1>Map any GitHub follow graph.</h1>
+  <h1>Map any GitHub <span>follow graph.</span></h1>
   <p class="lede">Mutuals, one-way follows and fans — fetched with the fewest requests possible.</p>
   <form id="heroForm" class="hero-search">
     <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
@@ -103,11 +108,11 @@ document.documentElement.setAttribute("data-theme",(t==="light"||t==="dark")?t:(
   </form>
   <div class="chips">
     <span class="lc-l">Try</span>
-    <button class="try" data-user="torvalds" type="button">torvalds</button>
-    <button class="try" data-user="gaearon" type="button">gaearon</button>
-    <button class="try" data-user="sindresorhus" type="button">sindresorhus</button>
-    <button class="try" data-user="microsoft" type="button">microsoft</button>
-    <button class="try" data-user="tj" type="button">tj</button>
+    <button class="try" data-user="torvalds" type="button"><img src="img/torvalds.png" alt="">torvalds</button>
+    <button class="try" data-user="gaearon" type="button"><img src="img/gaearon.png" alt="">gaearon</button>
+    <button class="try" data-user="sindresorhus" type="button"><img src="img/sindresorhus.png" alt="">sindresorhus</button>
+    <button class="try" data-user="microsoft" type="button"><img src="img/microsoft.png" alt="">microsoft</button>
+    <button class="try" data-user="tj" type="button"><img src="img/tj.png" alt="">tj</button>
   </div>
   <div class="recents" id="recents" hidden></div>
   <button id="tokenToggle" class="token-link" type="button" aria-expanded="false" aria-controls="tokenPanel">Add a token — 5,000 req/hr</button>
@@ -133,7 +138,7 @@ document.documentElement.setAttribute("data-theme",(t==="light"||t==="dark")?t:(
   <span id="alertText"></span>
 </div>
 
-<section id="landing" class="landing">
+<section id="landing" class="landing" aria-hidden="true"><canvas id="vista"></canvas>
   <svg class="mark" viewBox="0 0 260 150" aria-hidden="true">
     <path class="lens" d="M130 32.53A52 52 0 0 1 130 117.47A52 52 0 0 1 130 32.53Z"/>
     <circle class="ring l" pathLength="100" cx="100" cy="75" r="52"/>
