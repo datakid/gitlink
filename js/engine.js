@@ -1,3 +1,4 @@
+import {crawl} from "./crawl.js";
 import {Net} from "./net.js";
 import {Planner} from "./planner.js";
 import {Store} from "./store.js";
@@ -39,7 +40,12 @@ export const Engine = (function(){
         const p=workerPending.get(e.data.id);
         if(p){workerPending.delete(e.data.id);p.resolve(e.data)}
       };
-      worker.onerror=()=>{workerFailed=true;worker=null};
+      worker.onerror=()=>{
+        workerFailed=true;
+        worker=null;
+        for(const p of workerPending.values())intersectMainThread(p.a,p.b).then(p.resolve);
+        workerPending.clear();
+      };
     }catch(e){workerFailed=true;worker=null}
     return worker;
   }
@@ -80,7 +86,7 @@ export const Engine = (function(){
     if(w){
       const id=++workerSeq;
       return new Promise(resolve=>{
-        workerPending.set(id,{resolve});
+        workerPending.set(id,{resolve,a,b});
         w.postMessage({id,a,b});
       });
     }
@@ -99,14 +105,18 @@ export const Engine = (function(){
     let cursor=cont?resume.cursor:null;
     let pages=cont?resume.pagesFetched:0;
     let progressed=false;
+    const seen=new Set(items.map(u=>u.id));
     if(pagesTotal===0)return{items:[],pagesFetched:0,pagesTotal:0,partial:false};
     try{
       for(;;){
         const d=await Net.graphql(GQL_FOLLOWERS,{login,after:cursor},{signal});
         const c=d&&d.user&&d.user.followers;
         if(!c)throw new Error("GraphQL returned no followers.");
-        const seen=new Set(items.map(u=>u.id));
-        items=items.concat((c.nodes||[]).filter(Boolean).map(trimG).filter(u=>!seen.has(u.id)));
+        for(const n of c.nodes||[]){
+          if(!n||seen.has(n.databaseId))continue;
+          seen.add(n.databaseId);
+          items.push(trimG(n));
+        }
         pages+=1;
         progressed=true;
         cursor=c.pageInfo.endCursor;
@@ -151,32 +161,41 @@ export const Engine = (function(){
   async function fetchListRest(login,kind,total,{signal,onPage,resume}={}){
     const path=kind==="followers"?`/users/${encodeURIComponent(login)}/followers`:`/users/${encodeURIComponent(login)}/following`;
     const pagesTotal=Planner.pages(total);
-    let items=resume&&resume.items?resume.items.slice():[];
-    let startPage=resume?resume.pagesFetched:0;
+    const items=resume&&resume.items?resume.items.slice():[];
+    const seen=new Set(items.map(u=>u.id));
+    let lastPage=resume?resume.pagesFetched:0;
+    let saved=lastPage;
     if(pagesTotal===0)return{items:[],pagesFetched:0,pagesTotal:0,partial:false};
-    const CHECKPOINT_EVERY=10;
+    const save=partial=>Store.putEdges(login,kind,{users:items,total,pagesFetched:lastPage,pagesTotal:Math.max(pagesTotal,lastPage),partial});
     try{
-      let lastPage=startPage;
-      for(let p=startPage;;p++){
-        const res=await Net.request(`${path}?per_page=100&page=${p+1}`,{signal,bucket:"core",fresh:true});
-        const page=res.body||[];
-        const seen=new Set(items.map(u=>u.id));
-        items=items.concat(page.map(trimU).filter(u=>!seen.has(u.id)));
-        const isLast=!res.hasNext||page.length===0;
-        const shown=Math.max(pagesTotal,p+1);
-        lastPage=p+1;
-        if(isLast||(p+1-startPage)%CHECKPOINT_EVERY===0){
-          await Store.putEdges(login,kind,{users:items,total,pagesFetched:p+1,pagesTotal:shown,partial:!isLast});
+      await crawl({
+        start:lastPage,
+        expected:()=>pagesTotal,
+        room:()=>Math.max(1,Net.budget.core.remaining-2),
+        fetchPage:p=>Net.request(`${path}?per_page=100&page=${p}`,{signal,bucket:"core",fresh:true}),
+        onPage(res,p){
+          const page=res.body||[];
+          for(const u of page){
+            if(seen.has(u.id))continue;
+            seen.add(u.id);
+            items.push(trimU(u));
+          }
+          lastPage=p;
+          if(onPage)onPage({pagesFetched:p,pagesTotal:Math.max(pagesTotal,p),items});
+          return !res.hasNext||page.length===0;
+        },
+        async onWave(p,ended){
+          if(!ended&&p-saved<12)return;
+          saved=p;
+          await save(!ended);
         }
-        if(onPage)onPage({pagesFetched:p+1,pagesTotal:shown,items});
-        if(isLast)break;
-      }
+      });
       if(items.length!==total){
         toast(`GitHub reports ${fmt(total)} ${kind}; the API listed ${fmt(items.length)} (hidden or suspended accounts are excluded).`,"info",9000);
       }
       return{items,pagesFetched:lastPage,pagesTotal:Math.max(pagesTotal,lastPage),partial:false};
     }catch(err){
-      await Store.putEdges(login,kind,{users:items,total,pagesFetched:items.length?Math.ceil(items.length/100):0,pagesTotal,partial:true});
+      if(lastPage>0)await save(true);
       err.partialItems=items;
       throw err;
     }

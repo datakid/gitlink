@@ -1,7 +1,7 @@
 import {State} from "../state.js";
 import {Store} from "../store.js";
 import {els} from "./dom.js";
-import {copyList} from "./filters.js";
+import {copyList, copyUrls} from "./filters.js";
 import {setResultMode} from "./graph.js";
 import {closeCacheInspector, closeCmdk, openCacheInspector, openCmdk, refreshCacheInspector, runCmdkSearch} from "./panels.js";
 import {setMode, theme} from "./rail.js";
@@ -23,19 +23,22 @@ export function wireTabs(){
 }
 
 import {discover} from "./discover.js";
-import {parseRepoInput} from "../repo.js";
-import {openRepo,leaveRepo} from "./repomode.js";
+import {parseRepoInput,parseRepoTab} from "../repo.js";
+import {bulkCopy,closeRepoMenu,leaveRepo,openAccount,openRepo,repoTab} from "./repomode.js";
 
 export function wireSearch(){
   function submit(value){
     const repo=parseRepoInput(value);
-    if(repo)openRepo(repo);
+    if(repo)openRepo({...repo,tab:parseRepoTab(value)});
     else State.analyze(value);
   }
   discover(els.input,submit);
   discover(els.heroInput,submit);
   els.form.addEventListener("submit",e=>{e.preventDefault();submit(els.input.value)});
   els.heroForm.addEventListener("submit",e=>{e.preventDefault();submit(els.heroInput.value)});
+  els.repos.addEventListener("click",e=>{
+    if(e.target.closest("[data-all-repos]")&&State.S.login)openAccount({login:State.S.login});
+  });
   els.recents.addEventListener("click",e=>{
     const btn=e.target.closest("[data-user]");
     if(btn)submit(btn.dataset.user);
@@ -99,7 +102,7 @@ export function wireCmdk(){
   });
 }
 
-function isTypingTarget(t){return t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA"||t.isContentEditable)}
+function isTypingTarget(t){return t&&((t.tagName==="INPUT"&&t.type!=="checkbox")||t.tagName==="TEXTAREA"||t.isContentEditable)}
 
 export function wireKeyboard(){
   document.addEventListener("keydown",e=>{
@@ -111,16 +114,24 @@ export function wireKeyboard(){
     if(e.key==="Escape"){
       if(!els.cmdkScrim.hidden){closeCmdk();return}
       if(!els.ciScrim.hidden){closeCacheInspector();return}
+      if(closeRepoMenu())return;
       if(!els.sortDDMenu.hidden){els.sortDDBtn.click();return}
       if(!els.exportDDMenu.hidden){els.exportDDBtn.click();return}
       if(document.activeElement===els.filter&&els.filter.value){els.filter.value="";State.setFilter("");return}
       if(isTypingTarget(document.activeElement))document.activeElement.blur();
       return;
     }
-    if(isTypingTarget(e.target))return;
+    if(e.metaKey||e.ctrlKey||e.altKey||isTypingTarget(e.target))return;
     if(e.key==="/"){
       e.preventDefault();
       (document.body.dataset.mode==="workspace"?els.filter:document.body.dataset.mode==="repo"?els.input:els.heroInput).focus();
+      return;
+    }
+    if(document.body.dataset.mode==="repo"){
+      if(/^[1-8]$/.test(e.key))repoTab(+e.key-1);
+      else if(["c","u"].includes(e.key.toLowerCase()))bulkCopy();
+      else if(e.key.toLowerCase()==="t")theme.cycle();
+      else if(e.key==="?")toast("1–8 tabs · C copy URLs · Shift-click selects a range · / search · T theme","info",4200);
       return;
     }
     if(!State.S.profile||document.body.dataset.mode!=="workspace")return;
@@ -131,13 +142,15 @@ export function wireKeyboard(){
       setResultMode(State.S.resultMode==="list"?"graph":"list");
     }else if(e.key.toLowerCase()==="c"){
       copyList();
+    }else if(e.key.toLowerCase()==="u"){
+      copyUrls();
     }else if(e.key.toLowerCase()==="s"){
       e.preventDefault();
       els.exportDDBtn.click();
     }else if(e.key.toLowerCase()==="t"){
       theme.cycle();
     }else if(e.key==="?"){
-      toast("/ search · 1–5 views · G graph · C copy · S export · ⌘K palette · T theme","info",4200);
+      toast("/ search · 1–5 views · G graph · C copy usernames · U copy URLs · S export · ⌘K palette · T theme","info",4200);
     }
   });
 }

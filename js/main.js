@@ -1,4 +1,4 @@
-import {openRepo,leaveRepo} from "./ui/repomode.js";
+import {openAccount,openRepo,leaveRepo} from "./ui/repomode.js";
 import {setMode} from "./ui/rail.js";
 import {initStars} from "./ui/stars.js";
 import {initSuperfans} from "./ui/superfans.js";
@@ -70,9 +70,12 @@ function boot(){
   new ResizeObserver(()=>{if(State.S.profile)renderTabs()}).observe($("tabs"));
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(State.S.profile)renderTabs()});
   function repoFromHash(){
+    const tab=(location.hash.match(/&t=([a-z]+)/)||[])[1];
+    const a=location.hash.match(/^#a=([a-z\d-]{1,39})(?:&|$)/i);
+    if(a){openAccount({login:a[1],tab});return true}
     const m=location.hash.match(/^#r=([a-z\d-]{1,39})\/([a-z\d_.-]{1,100})(?:&|$)/i);
     if(!m||/^\.{1,2}$/.test(m[2]))return false;
-    openRepo({owner:m[1],name:m[2]});
+    openRepo({owner:m[1],name:m[2],tab});
     return true;
   }
   window.addEventListener("hashchange",()=>{

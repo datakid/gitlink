@@ -3,7 +3,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {Planner} from "../js/planner.js";
 import {fmt,plural,esc} from "../js/util.js";
-import {parseRepoInput} from "../js/repo.js";
+import {parseRepoInput,parseRepoTab} from "../js/repo.js";
+import {crawl} from "../js/crawl.js";
+import {toCsv,toLines} from "../js/bulk.js";
 import {Engine} from "../js/engine.js";
 import {Store} from "../js/store.js";
 import {buildTimeline} from "../js/timeline.js";
@@ -49,6 +51,40 @@ test("parseRepoInput accepts owner/repo and URLs only", () => {
   assert.equal(parseRepoInput("torvalds"),null);
   assert.equal(parseRepoInput("a/b/c"),null);
   assert.equal(parseRepoInput(""),null);
+});
+
+test("parseRepoTab maps GitHub URLs to tabs", () => {
+  assert.equal(parseRepoTab("https://github.com/a/b/commits/main"),"commits");
+  assert.equal(parseRepoTab("https://github.com/a/b/pull/3"),"issues");
+  assert.equal(parseRepoTab("a/b"),null);
+});
+
+test("crawl keeps page order and requests no page past the known end", async () => {
+  const asked=[],got=[];
+  const r=await crawl({expected:()=>8,fetchPage:async p=>{asked.push(p);await new Promise(d=>setTimeout(d,10-p));return p},onPage:v=>{got.push(v);return v===8}});
+  assert.deepEqual(got,[1,2,3,4,5,6,7,8]);
+  assert.equal(asked.length,8);
+  assert.deepEqual(r,{page:8,ended:true});
+});
+
+test("crawl commits only the pages before a failure", async () => {
+  const got=[];
+  await assert.rejects(crawl({expected:()=>6,fetchPage:async p=>{if(p===3)throw new Error("x");return p},onPage:v=>{got.push(v)}}));
+  assert.deepEqual(got,[1,2]);
+});
+
+test("crawl stops when there is no budget room", async () => {
+  let left=4;
+  const r=await crawl({expected:()=>50,room:()=>left,fetchPage:async p=>{left--;return p},onPage:()=>false});
+  assert.deepEqual(r,{page:4,ended:false});
+});
+
+test("bulk formats and CSV escaping", () => {
+  const c={sha:"abcdef1234",title:"Fix [x]",href:"https://github.com/a/b/commit/abcdef1234"};
+  assert.deepEqual(toLines("commits","url",[c]),[c.href]);
+  assert.deepEqual(toLines("commits","md",[c]),[`- Fix \\[x\\] ([abcdef1](${c.href}))`]);
+  assert.deepEqual(toLines("releases","asset",[{assets:["u1","u2"]},{assets:[]}]),["u1","u2"]);
+  assert.equal(toCsv([{a:"=1",b:'x"y',c:-2}]),'"a","b","c"\r\n"\'=1","x""y","-2"');
 });
 
 test("Engine.intersect splits two lists case-insensitively", async () => {

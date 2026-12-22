@@ -4,7 +4,8 @@ import {EVENT_META, LANG_COLORS, avatarUrl, esc, fmt, icon, muteLang, plural, sa
 
 export function renderRepos(){
   const S=State.S;
-  if(S.reposErr){els.repos.innerHTML=`<div class="cell-empty">Couldn't load repositories</div>`;return}
+  const all=`<button class="btn ghost sm repo-all" type="button" data-all-repos>${icon("copy")}Browse &amp; copy all repos</button>`;
+  if(S.reposErr){els.repos.innerHTML=`<div class="cell-empty">Couldn't load repositories</div>${all}`;return}
   if(!S.repos.length){els.repos.innerHTML=`<div class="cell-empty">No public repositories</div>`;return}
   els.repos.innerHTML=S.repos.slice(0,6).map(r=>`
     <a class="repo" href="${esc(safeUrl(r.html_url))}" target="_blank" rel="noopener noreferrer">
@@ -14,7 +15,7 @@ export function renderRepos(){
         ${r.language?`<span class="r-lang"><i style="background:${esc(muteLang(LANG_COLORS[r.language]||"#999"))}"></i>${esc(r.language)}</span>`:""}
         <span class="r-star">${icon("star")}${fmt(r.stargazers_count)}</span>
       </div>
-    </a>`).join("");
+    </a>`).join("")+all;
   renderLangBar();
 }
 

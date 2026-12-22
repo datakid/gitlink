@@ -59,11 +59,14 @@ export const Net = (function(){
   function readRate(res,bucket){
     const rem=res.headers.get("x-ratelimit-remaining");
     if(rem===null)return;
-    budget[bucket]={
+    const prev=budget[bucket];
+    const next={
       remaining:parseInt(rem,10),
-      limit:parseInt(res.headers.get("x-ratelimit-limit"),10)||budget[bucket].limit,
+      limit:parseInt(res.headers.get("x-ratelimit-limit"),10)||prev.limit,
       reset:parseInt(res.headers.get("x-ratelimit-reset"),10)||0
     };
+    if(next.reset===prev.reset&&next.limit===prev.limit)next.remaining=Math.min(prev.remaining,next.remaining);
+    budget[bucket]=next;
     emit();
   }
 
@@ -122,7 +125,9 @@ export const Net = (function(){
         readRate(res,bucket);
         if(res.ok){
           const body=res.status===204?[]:await res.json();
-          return{status:res.status,body,hasNext:/rel="next"/.test(res.headers.get("link")||"")};
+          const link=res.headers.get("link")||"";
+          const last=link.match(/[?&]page=(\d+)[^>]*>;\s*rel="last"/);
+          return{status:res.status,body,hasNext:/rel="next"/.test(link),last:last?+last[1]:0};
         }
         if(res.status===404){const e=new Error("That GitHub account doesn't exist or isn't public.");e.status=404;throw e}
         if(res.status===401){const e=new Error("Your token was rejected by GitHub — check it or remove it to continue without one.");e.status=401;throw e}
@@ -139,7 +144,13 @@ export const Net = (function(){
           await sleep(wait,signal);
           continue;
         }
-        throw new Error(`GitHub API error (${res.status}).`);
+        if(res.status>=500&&attempt<3){
+          await sleep(jitter(800*Math.pow(2,attempt++)),signal);
+          continue;
+        }
+        const e=new Error(`GitHub API error (${res.status}).`);
+        e.status=res.status;
+        throw e;
       }finally{
         releaseSlot();
       }

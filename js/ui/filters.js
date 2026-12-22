@@ -1,3 +1,4 @@
+import {copyLines, download, toCsv, urlOf} from "../bulk.js";
 import {State} from "../state.js";
 import {els} from "./dom.js";
 import {openSourcePanel, openTimeline} from "./panels.js";
@@ -28,38 +29,29 @@ export function updateExportLabel(){
 }
 
 export function copyList(){
-  const list=State.currentList();
-  if(!list.length){toast("Nothing to copy","warn");return}
-  navigator.clipboard.writeText(list.map(u=>u.login).join("\n"))
-    .then(()=>toast(`Copied ${fmt(list.length)} usernames`,"ok"))
-    .catch(()=>toast("Couldn't copy — clipboard blocked","warn"));
+  copyLines(State.currentList().map(u=>u.login),"Usernames");
+}
+
+export function copyUrls(){
+  copyLines(State.currentList().map(urlOf),"Profile URLs");
 }
 
 export function copyChecklist(){
-  const list=State.currentList();
-  if(!list.length){toast("Nothing to copy","warn");return}
-  const md=list.map(u=>`- [ ] [@${u.login}](https://github.com/${encodeURIComponent(u.login)})`).join("\n");
-  navigator.clipboard.writeText(md)
-    .then(()=>toast(`Copied a checklist of ${fmt(list.length)}`,"ok"))
-    .catch(()=>toast("Couldn't copy — clipboard blocked","warn"));
+  copyLines(State.currentList().map(u=>`- [ ] [@${u.login}](${urlOf(u)})`),"Checklist");
 }
-
-function csvCell(v){const s=String(v);return /^[=+\-@]/.test(s)?"'"+s:s}
 
 function exportList(fmtType){
   const list=State.currentList();
   if(!list.length){toast("Nothing to export","warn");return}
   const name=`gitlink-${State.S.login}-${State.S.view}${State.isFiltered()?"-filtered":""}`;
-  let blob,filename;
   if(fmtType==="csv"){
-    const rows=[["login","profile_url"],...list.map(u=>[csvCell(u.login),csvCell(u.html_url||"")])];
-    const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(",")).join("\r\n");
-    blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});filename=name+".csv";
+    const rows=list.map(u=>{const en=State.enrichOf(u.login)||{};return{login:u.login,profile_url:urlOf(u),type:u.type||"",name:en.name||"",followers:en.fc??""}});
+    download("\uFEFF"+toCsv(rows),"text/csv;charset=utf-8",name+".csv");
   }else if(fmtType==="json"){
-    blob=new Blob([JSON.stringify(list.map(u=>({login:u.login,url:u.html_url})),null,2)],{type:"application/json"});filename=name+".json";
+    download(JSON.stringify(list.map(u=>({login:u.login,url:urlOf(u)})),null,2),"application/json",name+".json");
   }else if(fmtType==="md"){
-    const md="| login | profile |\n|---|---|\n"+list.map(u=>`| @${u.login} | ${u.html_url||""} |`).join("\n");
-    blob=new Blob([md],{type:"text/markdown"});filename=name+".md";
+    const md="| login | profile |\n|---|---|\n"+list.map(u=>`| @${u.login} | ${urlOf(u)} |`).join("\n");
+    download(md,"text/markdown",name+".md");
   }else if(fmtType==="bundle"){
     const S=State.S;
     const bundle={
@@ -70,12 +62,8 @@ function exportList(fmtType){
       fans:S.fans?S.fans.map(u=>u.login):null,
       certainty:S.certainty
     };
-    blob=new Blob([JSON.stringify(bundle,null,2)],{type:"application/json"});filename=`${S.login}.gitlink.json`;
+    download(JSON.stringify(bundle,null,2),"application/json",`${S.login}.gitlink.json`);
   }
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement("a");a.href=url;a.download=filename;a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),2000);
-  toast(`Exported ${filename}`,"ok");
 }
 
 function initDropdown(root,btn,menu,onSelect){
@@ -110,6 +98,7 @@ export function wireDropdowns(){
   });
   initDropdown(els.exportDD,els.exportDDBtn,els.exportDDMenu,opt=>{
     if(opt.dataset.fmt==="copy")copyList();
+    else if(opt.dataset.fmt==="urls")copyUrls();
     else if(opt.dataset.fmt==="checklist")copyChecklist();
     else exportList(opt.dataset.fmt);
   });

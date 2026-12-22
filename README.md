@@ -4,7 +4,7 @@ Maps a GitHub account's follow graph in the browser: mutuals, followers, followi
 
 ## Current project
 
-Based on https://github.com/datakid/gitlink. Entry: `index.html`, `#u=login`, `#r=owner/repo`. No public deployment configured here. `css/next.css` styles both themes; `js/scene.js` draws the responsive landscape only on resize or theme changes. The original SVG sprite and browser storage keys are retained. IndexedDB stores cached scans and snapshots; localStorage retains browser preferences, recents and optional token. GitHub serves dynamic avatars and API results.
+Based on https://github.com/datakid/gitlink. Entry: `index.html`, `#u=login`, `#r=owner/repo`, `#a=login` (repositories, stars and gists). Add `&t=commits` or another tab name to `#r=` and `#a=` links. No public deployment configured here. `css/next.css` styles both themes; `js/scene.js` draws the responsive landscape only on resize or theme changes. The original SVG sprite and browser storage keys are retained. IndexedDB stores cached scans and snapshots; localStorage retains browser preferences, recents and optional token. GitHub serves dynamic avatars and API results.
 
 `js/ui/discover.js` searches public repository names after a 480 ms pause in either search field. Arrow keys and Enter select a match; plain submission still looks up an account or exact repository. The last 32 queries are cached in memory for two minutes. Suggestions are optional and depend on GitHub search quota. Bulk repository loading reserves core requests and skips duplicate accounts.
 
@@ -22,7 +22,17 @@ It also deploys as-is to GitHub Pages or Vercel. There is no build step.
 
 ## Repo mode
 
-Type `owner/repo` or a GitHub repo URL in the search box (or open `#r=owner/repo`). Tabs: Stargazers (with a star-history chart from `starred_at`), Watchers, Forks (sorted by stars) and Contributors. The first 100 load automatically. "Load all" shows its request cost and is disabled when the hour's budget can't cover it. The watcher count is `subscribers_count`; GitHub's `watchers_count` field is actually stars. If a user is already analysed, chips filter a repo's people to that user's mutuals, followers or following, show stargazers who don't follow them, and (once every stargazer is loaded) list followers who haven't starred the repo.
+Type `owner/repo` or a GitHub repo URL in the search box (or open `#r=owner/repo`). Tabs: Stargazers (with a star-history chart from `starred_at`), Watchers, Forks (sorted by stars), Contributors, Commits (default branch, with date ranges), Issues & PRs, Releases and Files (the whole tree in one request). Pasting a GitHub commits, issues, releases or file URL opens the matching tab. The first 100 load automatically. "Load all" shows its request cost, loads as far as the hour's budget allows, and can be stopped. The watcher count is `subscribers_count`; GitHub's `watchers_count` field is actually stars. If a user is already analysed, chips filter a repo's people to that user's mutuals, followers or following, show stargazers who don't follow them, and (once every stargazer is loaded) list followers who haven't starred the repo.
+
+## Bulk copy and export
+
+Every repo and account tab has a Copy button. It acts on the ticked rows, or on every loaded row matching the filter when none are ticked, including rows past the 1,000 drawn on screen. Shift-click ticks a range. The menu adds formats for the tab: usernames, SHAs, changelogs, patch URLs, `git clone` commands, raw file URLs, release asset URLs, issue references, CSV and JSON. Follow lists have Copy profile URLs in Export, or press `U`.
+
+"Browse & copy all repos" under Top repositories opens the account view.
+
+## Scanning
+
+`js/crawl.js` fetches up to six pages at once when the page count is known and commits them in order, so an interrupted scan resumes from the last complete page. GitHub 5xx responses are retried three times. GraphQL follower scans stay sequential because they use cursors.
 
 ## Timeline
 
@@ -47,7 +57,7 @@ A "Stars & watches" card in the rail loads on demand (2 requests): recently star
 
 ## Tests
 
-`npm test` (Node 20+, no dependencies) runs 13 unit tests: Planner budget rules, repo-input parsing, list intersection, the change timeline (exact and estimated sides, legacy snapshots, pending entry) and the filter and sort logic including names and follower counts.
+`npm test` (Node 20+, no dependencies) runs 18 unit tests: the page crawler, bulk formats, Planner budget rules, repo-input parsing, list intersection, the change timeline (exact and estimated sides, legacy snapshots, pending entry) and the filter and sort logic including names and follower counts.
 
 ## Layout
 
@@ -55,13 +65,15 @@ A "Stars & watches" card in the rail loads on demand (2 requests): recently star
 index.html
 css/        tokens.css  base.css  components.css
 js/         util.js  net.js  store.js  planner.js  engine.js  state.js  timeline.js  main.js
-js/         repo.js
+js/         repo.js  crawl.js  bulk.js
 js/ui/      repomode.js  dom.js  rail.js  list.js  filters.js  graph.js  repo.js  panels.js  wire.js
 ```
 
 ## Keyboard
 
-`/` search · `1`–`5` views · `G` graph or list · `C` copy · `S` export · `⌘K` palette · `T` theme · `?` help
+`/` search · `1`–`5` views · `G` graph or list · `C` copy · `U` copy URLs · `S` export · `⌘K` palette · `T` theme · `?` help
+
+In repo and account views: `1`–`8` tabs · `C` copy URLs
 
 ## Data accuracy
 
